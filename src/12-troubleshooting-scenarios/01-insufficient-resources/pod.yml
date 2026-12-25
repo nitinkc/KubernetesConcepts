@@ -10,7 +10,7 @@ spec:
       image: nginx
       resources:
         requests:
-          memory: "4Gi" # more than any node has (minikube ~1.9Gi)
+          memory: "32Gi" # more than a KinD worker node has
           cpu: "500m"
         limits:
           memory: "4Gi"

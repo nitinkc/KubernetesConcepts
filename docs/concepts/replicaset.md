@@ -1,0 +1,1 @@
+--8<-- "src/2-replicaSet/replicaset.md"

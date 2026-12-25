@@ -1,0 +1,1 @@
+--8<-- "src/7-job-cronjob/job-cronjob.md"

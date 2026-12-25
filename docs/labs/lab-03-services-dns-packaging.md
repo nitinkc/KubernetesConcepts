@@ -46,28 +46,39 @@ sequenceDiagram
 
 ### Step 1: Build the 3 Domain Apps & Preload Images
 
-The domain apps live in this repo under `apps/` — three tiny services, three different languages, one shared contract (`/healthz`, `/readyz`, `/work`, plus the real endpoints). Build them, plus pull the sidecar/DB/base images, and load everything into the Minikube nodes **and** your local registry (`10.10.0.200:5000`) so they survive when we cut internet access in Lab 04:
+The domain apps live in this repo under `apps/` — three tiny services, three different languages, one shared contract (`/healthz`, `/readyz`, `/work`, plus the real endpoints). Build them, pull the sidecar/DB/base images, and load everything into the KinD nodes (`kind load docker-image`, which mirrors pushing to Artifact Registry and pulling into GKE nodes). *(Optional shortcut in `Taskfile.yml`: `task lab03:images`.)*
 
 ```bash
-task lab03:images   # builds the 3 domain apps, pulls base/sidecar/DB images,
-                    # loads all 8 into every minikube node
+docker build -t acme/orders:v1    apps/orders
+docker build -t acme/inventory:v1 apps/inventory
+docker build -t acme/payments:v1  apps/payments
+
+docker pull nginxinc/nginx-unprivileged:alpine
+docker pull curlimages/curl:latest
+docker pull postgres:16-alpine
+docker pull fluent/fluent-bit:3.2
+docker pull otel/opentelemetry-collector:0.114.0
+
+for img in acme/orders:v1 acme/inventory:v1 acme/payments:v1 \
+           nginxinc/nginx-unprivileged:alpine curlimages/curl:latest \
+           postgres:16-alpine fluent/fluent-bit:3.2 otel/opentelemetry-collector:0.114.0; do
+  kind load docker-image "$img" --name acme
+done
 ```
 
-On GCP these same images come from Artifact Registry — the local registry at `10.10.0.200:5000` is its twin (Door 1, Lab 04).
+On GCP these same images come from Artifact Registry.
 
 ---
 
-### Step 2: Create the Reusable Tier-2 Helm Chart (`charts/acme-microservice`)
+### Step 2: Lint & Inspect the Tier-2 Helm Chart (`charts/acme-microservice`)
 
-Create the chart once. Notice how `sidecars.fluentbit.enabled` and `sidecars.otel.enabled` are built-in toggles
-(off in Lab 03, turned on in Lab 07) and `serviceAccount.gsaEmail` prepares for GKE Workload Identity:
+Notice how `sidecars.fluentbit.enabled` and `sidecars.otel.enabled` are built-in toggles (off in Lab 03, turned on in Lab 07) and `serviceAccount.gsaEmail` prepares for GKE Workload Identity:
 
 ```bash
-task lab03:chart   # copies the vendored charts/acme-microservice into
-                   # ~/acme-k8s-lab/charts/ (idempotent) + helm lint
+helm lint charts/acme-microservice
 ```
 
-The chart source itself lives at `charts/acme-microservice/` — open `values.yaml` and `templates/all.yaml` to see how every `--set` flag below lands.
+Open `charts/acme-microservice/values.yaml` and `charts/acme-microservice/templates/all.yaml` to see how every `--set` flag below lands.
 
 ---
 
@@ -76,8 +87,20 @@ The chart source itself lives at `charts/acme-microservice/` — open `values.ya
 The databases ship as plain manifests in `apps/data/` (a StatefulSet each — the textbook stateful workload — plus per-domain DSN Secrets and an idempotent seed Job). **Order matters:** namespaces first, then Secrets, then the DBs, then the seed.
 
 ```bash
-task lab03:data   # namespace -> dom-* ns -> secrets -> 2 StatefulSets -> seed Job
-                  # (waits on each rollout; seed is idempotent, safe to re-run)
+kubectl apply -f apps/data/namespace.yml
+for d in orders payments inventory; do
+  kubectl create ns "dom-$d" --dry-run=client -o yaml | kubectl apply -f -
+done
+
+kubectl apply -f apps/data/secrets.yml
+kubectl apply -f apps/data/commerce-db/statefulset.yml
+kubectl apply -f apps/data/payments-db/statefulset.yml
+
+kubectl -n dom-data rollout status statefulset/commerce-db --timeout=120s
+kubectl -n dom-data rollout status statefulset/payments-db --timeout=120s
+
+kubectl apply -f apps/data/seed-job.yml
+kubectl -n dom-data wait --for=condition=complete job/db-seed --timeout=120s
 
 # Peek inside: the shared commerce-db holds BOTH schemas
 kubectl -n dom-data exec commerce-db-0 -- psql -U postgres -d commerce \
@@ -91,11 +114,27 @@ kubectl -n dom-data exec commerce-db-0 -- psql -U postgres -d commerce \
 ### Step 4: Deploy All 3 Isolated Domains (`orders`, `payments`, `inventory`)
 
 ```bash
-task lab03:domains   # observability ns + 3 helm installs:
-                     #   orders   (dom-orders:    PAYMENTS_URL + INVENTORY_URL env, db-creds)
-                     #   payments (dom-payments:  own private DB, db-creds)
-                     #   inventory(dom-inventory: shared commerce-db, db-creds)
-                     # each gets its own gsaEmail annotation for GKE Workload Identity
+kubectl create ns observability --dry-run=client -o yaml | kubectl apply -f -
+
+helm upgrade --install orders charts/acme-microservice \
+  --namespace dom-orders --set domain=orders \
+  --set image.repository=acme/orders --set image.tag=v1 \
+  --set env.PAYMENTS_URL=http://payments.dom-payments \
+  --set env.INVENTORY_URL=http://inventory.dom-inventory \
+  --set envFromSecrets="{db-creds}" \
+  --set probes.readiness.enabled=true
+
+helm upgrade --install payments charts/acme-microservice \
+  --namespace dom-payments --set domain=payments \
+  --set image.repository=acme/payments --set image.tag=v1 \
+  --set envFromSecrets="{db-creds}" \
+  --set probes.readiness.enabled=true
+
+helm upgrade --install inventory charts/acme-microservice \
+  --namespace dom-inventory --set domain=inventory \
+  --set image.repository=acme/inventory --set image.tag=v1 \
+  --set envFromSecrets="{db-creds}" \
+  --set probes.readiness.enabled=true
 
 # Verify all pods, Services, and EndpointSlices across domains + data tier
 kubectl get pods,svc,endpointslices -n dom-orders -n dom-payments -n dom-inventory -n dom-data -o wide
@@ -289,4 +328,4 @@ kubectl -n dom-orders delete secret app-secrets
 2. How do you distinguish a **broken Service `targetPort`** from a **firewall drop** in 1 second? *(`Connection refused` = packet reached the pod, nothing listening on that port; `Connection timed out` = packet silently dropped by firewall/NetworkPolicy).*
 
 ---
-**Next Step:** [Lab 04 · Egress Architecture: Delete the Default Route & Open the 4 Doors →](lab-04-egress-four-doors.md)
+**Next Step:** [Lab 05 · L3/L4 Zero-Trust with Cilium NetworkPolicy & Hubble →](lab-05-l3-l4-network-policy.md)

@@ -4,15 +4,15 @@
 
 ## Reproduce
 ```bash
-kubectl taint nodes minikube taint=true:NoSchedule
+kubectl taint nodes acme-worker taint=true:NoSchedule
 kubectl apply -f pod.yml
 kubectl get pods -w               # stays Pending
 kubectl describe pod tainted-pod  # Events: node(s) had untolerated taint
-kubectl describe node minikube | grep -i taint
+kubectl describe node acme-worker | grep -i taint
 ```
 
 ## Fix
 Uncomment the `tolerations` block in `pod.yml` and re-apply, or remove the taint:
 ```bash
-kubectl taint nodes minikube taint=true:NoSchedule-
+kubectl taint nodes acme-worker taint=true:NoSchedule-
 ```

@@ -1,6 +1,6 @@
 # Lab 07 · The 4-Container Pod & Central Observability Pipeline
 
-> **Core Lesson:** Upgrade your reusable Tier-2 Helm chart (`acme-microservice`) so every domain pod runs **4 containers** (`app` + `istio-proxy` + `fluent-bit` + `otel-collector`), prove all three enterprise telemetry patterns (`stdout`, shared `emptyDir` file-tailing, and loopback OTLP), and solve the `subPath` mount + Default-Deny Egress traps.  
+> **Core Lesson:** Upgrade your reusable Tier-2 Helm chart (`acme-microservice`) so every domain pod runs **3 containers** (`app` + `fluent-bit` + `otel-collector`), prove all three enterprise telemetry patterns (`stdout`, shared `emptyDir` file-tailing, and loopback OTLP), and solve the `subPath` mount + Default-Deny Egress traps.  
 > **GCP Twin:** Phase P6 & P7a (`google_logging_project_bucket_config.central`, `google_logging_project_sink.domains`, `stackdriver` & `googlecloud` exporters).
 
 ---
@@ -12,7 +12,7 @@
 | Nuance | What Happens If You Get It Wrong |
 | --- | --- |
 | **`subPath: fluent-bit.conf` on ConfigMap Volume Mounts** | Inside `fluent/fluent-bit:3.2`, `/fluent-bit/etc/` already contains `parsers.conf`. If you mount a ConfigMap onto `/fluent-bit/etc` **without `subPath`**, Kubernetes hides the entire directory, deleting `parsers.conf` and crashing the pod! |
-| **Sidecar Resource Multiplication Tax** | Adding 3 sidecars per pod (`istio-proxy` 50m/96Mi + `otel-collector` 50m/64Mi + `fluent-bit` 25m/32Mi) adds **125m CPU and 192Mi RAM to every single replica**. Always calculate node allocatable capacity before enabling sidecars cluster-wide. |
+| **Sidecar Resource Multiplication Tax** | Adding 2 sidecars per pod (`otel-collector` 50m/64Mi + `fluent-bit` 25m/32Mi) adds **75m CPU and 96Mi RAM to every single replica**. Always calculate node allocatable capacity before enabling sidecars cluster-wide. |
 | **Sidecars Share the Pod's Network Namespace & `NetworkPolicy`** | Loopback calls (`app -> 127.0.0.1:4318` `otel-collector`) never leave the pod and need no `NetworkPolicy`. Calling `log-aggregator.observability:24224` leaves the pod and **is blocked by `default-deny` egress** until explicitly allowed! |
 
 ---
@@ -312,7 +312,7 @@ for d in orders payments inventory; do
 done
 ```
 
-**Expected Output:** `app fluent-bit otel-collector istio-proxy` (`4/4 Ready`).
+**Expected Output:** `app fluent-bit otel-collector` (`3/3 Ready`).
 
 ---
 
@@ -366,7 +366,7 @@ kubectl -n dom-orders exec deploy/orders -c app -- \
 # 2. Pattern A: Node stdout logs — real business events now, not nginx hits
 kubectl -n dom-orders   logs deploy/orders   -c app --tail=5   # "order confirmed", "payment declined, compensating", "stock restored"
 kubectl -n dom-payments logs deploy/payments -c app --tail=3   # "payment confirmed" / "payment declined"
-kubectl -n dom-payments logs deploy/payments -c istio-proxy --tail=3   # Envoy JSON access log (mTLS traffic)
+kubectl -n dom-payments logs deploy/payments -c app --tail=3             # App structured JSON logs
 
 # 3. Pattern B: File-Tail Sidecar -> Central Log Aggregator (Filtered by domain!)
 kubectl -n observability logs deploy/log-aggregator --tail=10
@@ -385,4 +385,4 @@ kubectl -n dom-orders logs deploy/orders -c otel-collector --tail=10
 2. Why did `app -> otel-collector` (`127.0.0.1:4318`) work before we added `allow-to-observability`, while `fluent-bit -> log-aggregator` (`24224`) failed? *(Containers in the same Pod share the loopback `lo` interface; `NetworkPolicy` only filters traffic entering or leaving the Pod's `eth0` veth interface).*
 
 ---
-**Next Step:** [Lab 08 · North-South Entry: MetalLB LoadBalancer & The 4-Layer Ingress Gauntlet →](lab-08-ingress-metallb-gateway.md)
+**Next Step:** [Lab 08 · North-South Entry: KinD Ingress, Gateway API & `cloud-provider-kind` →](lab-08-ingress-gateway.md)

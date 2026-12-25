@@ -1,0 +1,1 @@
+--8<-- "src/1-pods/pods.md"

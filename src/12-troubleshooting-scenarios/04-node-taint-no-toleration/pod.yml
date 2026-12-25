@@ -1,5 +1,5 @@
-# Setup (run first):  kubectl taint nodes minikube taint=true:NoSchedule
-# Cleanup (after):    kubectl taint nodes minikube taint=true:NoSchedule-
+# Setup (run first):  kubectl taint nodes acme-worker taint=true:NoSchedule
+# Cleanup (after):    kubectl taint nodes acme-worker taint=true:NoSchedule-
 apiVersion: v1
 kind: Pod
 metadata:

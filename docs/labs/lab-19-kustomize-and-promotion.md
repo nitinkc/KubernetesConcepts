@@ -1,7 +1,7 @@
 # Lab 19 · Kustomize & Multi-Environment Promotion
 
-> **Core Lesson:** You've met the Flux `Kustomization` *CRD* (lab 09). Now meet **kustomize the tool** — template-free YAML customization: a shared `base/` + per-env `overlays/` that patch replicas, resources, and config *without copy-pasting YAML*. Then wire it to promotion: the same base flows dev→stage→prod through Flux, each overlay being one auditable diff.
-> **GCP Twin:** this is exactly the release-repo shape Flux estates use — `base/` + `overlays/<env>` reconciled by per-cluster Kustomizations.
+> **Core Lesson:** Meet **kustomize** — template-free YAML customization built right into `kubectl` (`kubectl apply -k`): a shared `base/` + per-env `overlays/` that patch replicas, resources, and config *without copy-pasting YAML*.
+> **GCP Twin:** this is the exact release-repo shape (`base/` + `overlays/<env>`) used across dev→stage→prod environments.
 
 ---
 
@@ -13,7 +13,7 @@
 | Best at | distributing apps (charts, versions, registries) | **env promotion of your own manifests** — overlays are diffs, not templates |
 | Danger | template sprawl | patch drift (patch references a field that moved) |
 
-They compose: Flux renders `helmChart` then kustomizes the output —
+They compose: Helm renders charts, and Kustomize overlays customize per-environment manifests —
 `valuesFrom` in a HelmRelease is already this idea.
 
 ```mermaid
@@ -21,7 +21,7 @@ flowchart LR
     B[base/<br/>deployment + service<br/>env-agnostic] --> D[overlays/dev<br/>1 replica, cheap]
     B --> S[overlays/stage<br/>2 replicas]
     B --> P[overlays/prod<br/>4 replicas, PDB, hpa]
-    D & S & P --> F[Flux Kustomization<br/>per env]
+    D & S & P --> F[kubectl apply -k<br/>per env]
     F --> K[(cluster per env)]
 ```
 

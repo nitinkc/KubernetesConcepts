@@ -67,11 +67,12 @@ kubectl drain <node> --ignore-daemonsets
 #   + app stops accepting NEW conns while finishing old ones
 ```
 
-### Step 4: Upgrade simulation (kind/minikube)
+### Step 4: Upgrade simulation (KinD)
 
 ```bash
-minikube node stop worker02   # node dies — involuntary: PDB does NOT help
-kubectl get pods -o wide      # pods stuck Pending until nodepool replaces
+docker stop acme-worker2      # node dies — involuntary: PDB does NOT help
+kubectl get pods -o wide      # pods stuck Pending until node returns or is replaced
+docker start acme-worker2     # bring the node back
 # → this is why replicas + spread + PDB cover different failure shapes
 ```
 

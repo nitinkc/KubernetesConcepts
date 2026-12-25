@@ -1,6 +1,6 @@
 # Lab 17 · Access & Admission: RBAC, TLS Certificates, and Operators
 
-> **Core Lesson:** Three "last mile" production controls in one lab: **RBAC** answers *who may call the API* (labs used cluster-admin — unacceptable in prod); **cert-manager** answers *where TLS certs come from* (lab 08's ingress terminated TLS by hand); **operators/CRDs** answer *how Kubernetes itself gets extended* — Flux, ESO, cert-manager and Flagger are all operators you've already used without naming the pattern.
+> **Core Lesson:** Three "last mile" production controls in one lab: **RBAC** answers *who may call the API* (labs used cluster-admin — unacceptable in prod); **cert-manager** answers *where TLS certs come from*; **operators/CRDs** answer *how Kubernetes itself gets extended*.
 > **GCP Twin:** RBAC↔IAM binding is the same least-privilege story as `iam.tf`; cert-manager ↔ GKE managed certs.
 
 ---
@@ -83,7 +83,7 @@ object, not a calendar reminder.
 ## 3. Operators & CRDs: the pattern under everything
 
 ```bash
-kubectl get crd | grep -E "cert-manager|external-secrets|flagger|fluxcd"
+kubectl get crd | grep -E "cert-manager|cilium"
 ```
 
 You've used operators all along: a **CRD** declares a new API object
@@ -92,9 +92,7 @@ controller loop reconciling it toward desired state. Kubernetes is
 programmable — the pattern you're now qualified to build with
 kubebuilder/operator-sdk when a CRD you need doesn't exist.
 
-**Admission controllers** are the other hook: mutating (Istio's sidecar
-injector — lab 06!) vs validating (lab 18's policy engine). You finally
-have the full control-loop mental model.
+**Admission controllers** are the other hook: mutating (injecting sidecars or defaults) and validating (rejecting non-compliant manifests before etcd writes them). You finally have the full control-loop mental model.
 
 ## 4. Deliberate Break & Triage
 
@@ -102,7 +100,7 @@ have the full control-loop mental model.
 | --- | --- | --- |
 | RoleBinding in wrong namespace | `can-i` returns `no` despite correct Role name | bindings are scoped to their own namespace |
 | Certificate `READY: False` | `describe certificate` shows issuer mismatch or bad dnsName | cert issues surface as events on the Certificate, not pod logs |
-| `kubectl delete crd certificates.cert-manager.io` | every Certificate + managed secret orphaned/deleted | CRD deletion cascades — it's why infra CRDs are tier-0 in lab 09 |
+| `kubectl delete crd certificates.cert-manager.io` | every Certificate + managed secret orphaned/deleted | CRD deletion cascades — always install CRDs before their custom resources |
 | Grant `get secrets` to dev-user SA | can now read every secret in namespace | secrets RBAC is a separate trust boundary from pods RBAC |
 
 ## 5. Verify

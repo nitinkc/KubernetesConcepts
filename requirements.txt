@@ -5,4 +5,3 @@ Markdown>=3.6
 mkdocs-quiz>=1.7.0
 mkdocs-mermaid2-plugin>=1.2
 mkdocs-glightbox==0.5.2
-mkdocs-glightbox==0.5.2

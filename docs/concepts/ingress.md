@@ -1,0 +1,1 @@
+--8<-- "src/9-ingress/ingress.md"

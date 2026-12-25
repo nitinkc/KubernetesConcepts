@@ -1,7 +1,7 @@
 ---
 type: agents_instructions
 title: "KubernetesConcepts — Agent Instructions"
-description: "Network-first Kubernetes learning platform: MkDocs lab site (Acme Labs, Docker→Minikube→GKE) plus a src/ manifest and troubleshooting-scenario library"
+description: "Network-first Kubernetes learning platform: MkDocs lab site (Acme Labs, KinD→GKE) plus a src/ manifest and troubleshooting-scenario library"
 tags: ["kubernetes", "mkdocs", "gke", "learning-labs"]
 component: project
 source_paths: ["."]
@@ -12,7 +12,7 @@ version: "1.0"
 
 # KubernetesConcepts — Agent Instructions
 
-> 10 hands-on labs (Docker underlay → Minikube/Cilium → Istio → Flux → Terraform → GKE handoff) where every local construct maps 1:1 to a GCP twin, plus `src/` manifest & troubleshooting-scenario libraries.
+> 8 hands-on Kubernetes labs on KinD (KinD/Cilium → Services/DNS/Helm → NetworkPolicy → Sidecars/Logging → Ingress/Gateway → PDBs/Drains → RBAC/cert-manager → Kustomize) plus `src/` manifest & troubleshooting-scenario libraries.
 
 ## Knowledge Base
 
@@ -30,7 +30,7 @@ See [docs/context/agents/quick-reference.md](docs/context/agents/quick-reference
 ## Expertise
 
 - Kubernetes networking depth: CNI/IPAM (Cilium, `ipam.mode=kubernetes`), NetworkPolicy vs DNAT ordering, CoreDNS, egress paths
-- The local↔GCP twin model: Docker bridge ⇄ VPC, `vpc-router`/`iptables` ⇄ routes+firewall, MetalLB ⇄ Gateway/NEG, Flux tiers ⇄ GitOps repo
+- The local↔GCP twin model: KinD cluster ⇄ GKE cluster, Cilium eBPF ⇄ Dataplane V2, NGINX Ingress / `cloud-provider-kind` ⇄ Gateway/NEG, Flux tiers ⇄ GitOps repo
 - MkDocs Material authoring: nav, plugins (quiz, mermaid2, glightbox), `pymdownx` extensions, `--strict` builds
 - The repo's pedagogy: 4-step Architect's Loop, `> **GCP Twin:**` headers, shared 10.10/10.20/10.30 IPAM
 

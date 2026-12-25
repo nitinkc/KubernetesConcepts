@@ -41,7 +41,7 @@ graph TD
         User["Terminal / Browser<br/>`http://localhost:30080`"]
     end
 
-    subgraph Minikube Cluster ["Kubernetes Cluster Boundary"]
+    subgraph KinD Cluster ["Kubernetes Cluster Boundary"]
         subgraph ServiceLayer ["Service: go-backend-service (Type: NodePort)"]
             NodePort["NodePort: 30080<br/>*(Cluster Node Edge)*"]
             SvcPort["Service Port: 80<br/>*(Internal Cluster IP)*"]

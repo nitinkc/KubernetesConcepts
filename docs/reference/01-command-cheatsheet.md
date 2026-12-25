@@ -4,84 +4,31 @@
 
 ---
 
-## 1. Docker Underlay, Subnets, Routing & Firewall (Lab 01 & 04)
+## 1. KinD Cluster Lifecycle & Node Management (Lab 02)
 
 ```bash
-# --- Create isolated Docker bridge networks ("Subnets") ---
-docker network create --driver bridge --subnet 10.10.0.0/24 --gateway 10.10.0.1 acme-main
-docker network create --driver bridge --subnet 10.10.1.0/28 --gateway 10.10.1.1 acme-ops
+# --- Start 3-node KinD cluster with explicit Pod & Service CIDRs (kind-config.yaml) ---
+kind create cluster --config kind-config.yaml
 
-# --- Inspect attached containers and their IPv4 addresses ---
-docker network inspect acme-main --format '{{range .Containers}}{{.Name}}\t{{.IPv4Address}}{{"\n"}}{{end}}'
-docker network inspect acme-ops  --format '{{range .Containers}}{{.Name}}\t{{.IPv4Address}}{{"\n"}}{{end}}'
+# --- Cluster & Node Inspection ---
+kind get clusters
+kind get nodes --name acme
+docker exec acme-worker ip route
 
-# --- Launch dual-homed router & ops probe bastion ---
-docker run -d --name vpc-router --cap-add NET_ADMIN --sysctl net.ipv4.ip_forward=1 \
-  --network acme-main --ip 10.10.0.250 nicolaka/netshoot sleep infinity
-docker network connect --ip 10.10.1.2 acme-ops vpc-router
-
-docker run -d --name probe --cap-add NET_ADMIN \
-  --network acme-ops --ip 10.10.1.3 nicolaka/netshoot sleep infinity
-
-# --- Inspect & manipulate Linux routing tables inside containers/nodes ---
-docker exec probe ip -br addr
-docker exec probe ip route
-docker exec probe ip route get 10.10.0.10
-docker exec probe ip route add 10.10.0.0/24 via 10.10.1.2
-docker exec acme  ip route add 10.10.1.0/28 via 10.10.0.250
-
-# --- Egress Lockdown: Delete & restore default internet gateway route ---
-docker exec acme-m02 ip route del default
-docker exec acme-m02 ip route add 93.184.215.14/32 via 10.10.0.1     # Door 2: /32 VIP
-docker exec acme-m03 ip route add default via 10.10.0.1              # Door 3: Tagged Node NAT
-
-# --- Stateful Firewall (iptables on vpc-router) ---
-docker exec vpc-router iptables -P FORWARD DROP
-docker exec vpc-router iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-docker exec vpc-router iptables -A FORWARD -p icmp -j ACCEPT
-docker exec vpc-router iptables -A FORWARD -s 10.10.1.3 -d 10.10.0.10 -p tcp --dport 8443 -j ACCEPT
-docker exec vpc-router iptables -L FORWARD -n -v --line-numbers
-docker exec vpc-router iptables -D FORWARD <line-number>             # Delete specific rule
-
-# --- Live Packet Capture (tcpdump) ---
-docker exec vpc-router tcpdump -nn -i any icmp or port 80 or port 8443 -c 20
-```
-
----
-
-## 2. Minikube Lifecycle, Profiles & Node Management (Lab 02)
-
-```bash
-# --- Start 3-node cluster on custom subnet with explicit Pod & Service CIDRs ---
-minikube start -p acme \
-  --driver=docker \
-  --container-runtime=containerd \
-  --nodes=3 \
-  --cpus=2 --memory=3072 \
-  --network=acme-main \
-  --static-ip=10.10.0.10 \
-  --service-cluster-ip-range=10.30.0.0/24 \
-  --extra-config=kubeadm.pod-network-cidr=10.20.0.0/20 \
-  --extra-config=controller-manager.allocate-node-cidrs=true \
-  --cni=bridge
-
-# --- Profile & Node Inspection ---
-minikube profile list
-minikube status -p acme
-minikube node list -p acme
-minikube ssh -p acme -n acme-m02 -- ip route
-
-# --- Load Locally Built Docker Images into All Minikube Nodes (Door 1 Local Twin) ---
-minikube image load -p acme <image-name>:<tag>
-minikube image ls -p acme
+# --- Load Locally Built Docker Images into KinD Nodes (Door 1 Local Twin) ---
+kind load docker-image <image-name>:<tag> --name acme
 
 # --- Node Pool Labeling (Stand-in for GKE Node Pools & Network Tags) ---
-kubectl label node acme-m02 pool=main
-kubectl label node acme-m03 pool=main allowed-open-nat=true
+kubectl label node acme-worker  pool=main
+kubectl label node acme-worker2 pool=main allowed-open-nat=true
 
-# --- Stop / Start / Teardown ---
-minikube stop -p acme          # Note: ephemeral container `ip route` additions reset on stop/start!
-minikube delete -p acme
+# --- Egress Lockdown: Delete & restore default internet gateway route (Lab 04) ---
+docker exec acme-worker  ip route del default
+docker exec acme-worker  ip route replace <VIP>/32 via <KIND_GW>    # Door 2: /32 VIP
+docker exec acme-worker2 ip route replace default via <KIND_GW>     # Door 3: Tagged Node NAT
+
+# --- Teardown ---
+kind delete cluster --name acme
 ```
 
 ---
@@ -252,7 +199,7 @@ flux resume kustomization apps
 gcloud auth login && gcloud auth application-default login
 gcloud container clusters get-credentials acme-np --zone us-central1-a --project my-devops-journey-502420
 
-# --- Inspect GCP Routes, Cloud NAT & Firewall Rules (Replaces `docker exec vpc-router ...`) ---
+# --- Inspect GCP Routes, Cloud NAT & Firewall Rules ---
 gcloud compute routes list --filter="network:acme-main" --format="table(name,destRange,priority,nextHopGateway.basename(),tags.list())"
 gcloud compute routers get-nat-mapping-info acme-router --region us-central1
 gcloud compute firewall-rules list --filter="network:acme-main" --format="table(name,direction,sourceRanges.list(),targetTags.list(),allowed[].map().firewall_rule().list())"

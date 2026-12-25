@@ -2,7 +2,7 @@ Pods are Ephemeral and any file written inside a container (like data written to
 lives and dies with that specific Pod.
 
 A PersistentVolume (PV) is a piece of storage in your cluster (like an AWS EBS volume, a Google Cloud Disk, an NFS share, 
-or a local directory on your Minikube node) that has been provisioned by an administrator or dynamically by a storage class.
+or a local directory on your KinD node) that has been provisioned by an administrator or dynamically by a storage class.
 
 It exists **independently** of any individual Pod.
 

@@ -1,0 +1,1 @@
+--8<-- "src/6-daemonset/daemonset.md"

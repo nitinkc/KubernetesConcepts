@@ -12,7 +12,7 @@
 | **1. Policies are Additive (Union of Allows)** | Once *any* `NetworkPolicy` selects a Pod for `Ingress` or `Egress`, that direction becomes **deny-by-default** except for what is matched by the union of all policies selecting that Pod. There are no `DENY` rules in standard `NetworkPolicy`. |
 | **2. Both Ends of a Call Must Agree** | For `orders` (`dom-orders`) to call `payments` (`dom-payments`), you need **two** policies: an **Egress allow** in `dom-orders` AND an **Ingress allow** in `dom-payments`. Forgetting either causes a silent timeout! |
 | **3. Policy Ports Are POD Ports (`8080`), Not Service Ports (`80`)** | Cilium eBPF translates `ClusterIP:80` → `PodIP:8080` **before** evaluating `NetworkPolicy`. Writing `port: 80` in your policy drops 100% of traffic! |
-| **4. Default-Deny Egress Breaks Hidden Control Loops** | Blocking all egress immediately kills **CoreDNS (`53`)**, **every database connection (`5432`)**, and in later labs will kill **Istio xDS (`15012`)**, **Log Shipping (`24224`)**, and **GKE Workload Identity (`169.254.169.252:988`)**. Every platform dependency must be explicitly listed in your baseline egress policy. |
+| **4. Default-Deny Egress Breaks Hidden Control Loops** | Blocking all egress immediately kills **CoreDNS (`53`)**, **every database connection (`5432`)**, and in later labs will kill **Log Shipping (`24224`)** and **GKE Workload Identity (`169.254.169.252:988`)**. Every platform dependency must be explicitly listed in your baseline egress policy. |
 | **5. TCP Ports Don't Care About HTTP Semantics** | `NetworkPolicy` sees a raw socket. `orders → payments-db:5432` and `orders → commerce-db:5432` look *identical* at L4 (same port, same protocol) — only the **destination namespace/pod selector** separates allowed from forbidden. This is the data-isolation showcase: one wrong `namespaceSelector` and payments' private data is reachable. |
 
 ---
@@ -310,4 +310,4 @@ call dom-orders orders http://payments.dom-payments/
 3. `orders` can reach `commerce-db.dom-data:5432` but not `payments-db.dom-data:5432` — same port, same protocol, same destination namespace. What exactly in the policy makes the difference? *(The `podSelector` inside the egress `to:` block pins `app: commerce-db`, and `payments-db-ingress` only admits `dom-payments`. On GCP the twin is two separate Cloud SQL instances behind one PSA range — you cannot distinguish them by CIDR, so instance-level SG-style controls don't exist; the Auth Proxy + IAM DB user is the GCP answer.)*
 
 ---
-**Next Step:** [Lab 06 · L7 Zero-Trust Guard: Istio Sidecars, STRICT mTLS & SPIFFE AuthZ →](lab-06-l7-istio-mtls-authz.md)
+**Next Step:** [Lab 07 · Sidecars, Probes & Central Logging →](lab-07-sidecars-central-logging.md)

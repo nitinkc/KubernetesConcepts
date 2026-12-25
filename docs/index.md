@@ -1,7 +1,7 @@
-# Acme Labs: Docker → Minikube → GKE Platform Engineering Playbook
+# Acme Labs: KinD → GKE Platform Engineering Playbook
 
 > **Visual, Hands-On, Zero-Fluff Architecture & Lab Site**  
-> Build an enterprise-grade Kubernetes platform locally on **Docker + Minikube** so that deploying to **GCP GKE** (Phases P3–P9) is a 1:1 muscle-memory replay.
+> Build an enterprise-grade Kubernetes platform locally on **KinD (Kubernetes in Docker)** so that deploying to **GCP GKE** (Phases P3–P9) is a 1:1 muscle-memory replay.
 
 ---
 
@@ -12,13 +12,11 @@
 | Section | Focus | Direct Link |
 | --- | --- | --- |
 | **Reference & Cheat Sheets** | Architectural Decisions (ADRs), Handy Commands, Failure Triage, GCP Rosetta Stone | [00 - Architecture & ADRs](reference/00-architecture-decisions.md) · [01 - Command Cheat Sheet](reference/01-command-cheatsheet.md) · [02 - Failure Triage Matrix](reference/02-failure-triage-matrix.md) · [03 - Local-to-GCP Rosetta Stone](reference/03-gcp-rosetta-stone.md) |
-| **Part A: Underlay & Cluster** | Docker VPC/Subnets, Router, Stateful Firewalls, Minikube IPAM, Cilium eBPF | [Lab 01: Docker Underlay & Firewalls](labs/lab-01-docker-underlay-routing.md) · [Lab 02: Minikube IPAM & Cilium CNI](labs/lab-02-minikube-ipam-cilium.md) |
-| **Part B: Workloads & Egress** | Services, DNAT, CoreDNS, Multi-Container Docker/Helm, Egress & The 4 Doors | [Lab 03: Services, DNS & App Packaging](labs/lab-03-services-dns-packaging.md) · [Lab 04: Egress & The 4 Outbound Doors](labs/lab-04-egress-four-doors.md) |
-| **Part C: Zero-Trust Security** | L3/L4 Cilium NetworkPolicy + Hubble, L7 Istio Sidecar mTLS + SPIFFE AuthZ | [Lab 05: L3/L4 Zero-Trust NetworkPolicy](labs/lab-05-l3-l4-network-policy.md) · [Lab 06: L7 Istio mTLS & SPIFFE AuthZ](labs/lab-06-l7-istio-mtls-authz.md) |
-| **Part D: Observe, Enter & GitOps** | 4-Container Pod Logging, MetalLB Ingress Gauntlet, FluxCD Dependency Ordering | [Lab 07: 4-Container Pod & Central Logs](labs/lab-07-sidecars-central-logging.md) · [Lab 08: North-South Ingress Gauntlet](labs/lab-08-ingress-metallb-gateway.md) · [Lab 09: FluxCD GitOps Ordering](labs/lab-09-gitops-flux-ordering.md) |
-| **Part E: Production Handoff** | Disposable Cold-Rebuild Script & GKE Terraform Handoff Checklist | [Lab 10: Cold Rebuild & GKE Handoff](labs/lab-10-cold-rebuild-gke-handoff.md) |
-| **Part G: Secrets, Delivery & Operations** | ESO & sops secrets, Flagger canary, PDBs/drains, Velero DR, RBAC/cert-manager, Kyverno, Kustomize promotion | [Lab 12](labs/lab-12-external-secrets.md) · [Lab 13](labs/lab-13-gitops-secrets.md) · [Lab 14](labs/lab-14-progressive-delivery.md) · [Lab 15](labs/lab-15-cluster-maintenance.md) · [Lab 16](labs/lab-16-dr-backup-restore.md) · [Lab 17](labs/lab-17-access-and-admission.md) · [Lab 18](labs/lab-18-policy-as-code.md) · [Lab 19](labs/lab-19-kustomize-and-promotion.md) |
-| **Planning (Original Docs)** | The source plans & design deck this site expands into labs | [GKE Plan](planning/acme-labs-plan.md) · [Minikube Plan](planning/acme-labs-minikube-learning-plan.md) · [kind Lab](planning/acme-labs-k8s-on-docker-practice.md) · [Design Deck](planning/design-deck.md) |
+| **Cluster & Networking** | Multi-node KinD cluster, IPAM, Cilium eBPF CNI + Hubble, Services & DNS | [KinD IPAM & Cilium CNI](labs/lab-02-kind-ipam-cilium.md) · [Services, DNS & App Packaging](labs/lab-03-services-dns-packaging.md) · [L3/L4 NetworkPolicy](labs/lab-05-l3-l4-network-policy.md) |
+| **Observability & Ingress** | Sidecars & Central Logging, NGINX Ingress / Gateway API / `cloud-provider-kind` | [Sidecars & Central Logs](labs/lab-07-sidecars-central-logging.md) · [North-South Ingress & Gateway API](labs/lab-08-ingress-gateway.md) |
+| **Operations & Security** | PDBs/Drains/Upgrades, RBAC/cert-manager/Operators, Kustomize Env Promotion | [PDBs, Drains & Upgrades](labs/lab-15-cluster-maintenance.md) · [RBAC, cert-manager & Operators](labs/lab-17-access-and-admission.md) · [Kustomize & Env Promotion](labs/lab-19-kustomize-and-promotion.md) |
+| **Concepts (WIP)** | Core Kubernetes objects from `src/` (Pods, ReplicaSets, Deployments, Services, PV/PVC, Ingress, HPA/VPA, Troubleshooting) | [Pods](concepts/pods.md) · [Services](concepts/services.md) · [PV & PVC](concepts/pv-pvc.md) · [Troubleshooting](concepts/troubleshooting.md) |
+| **Apps & Charts** | Go/Python/Node microservices (`apps/`), Postgres data tier, and `acme-microservice` Helm chart | [Domain Microservices & Helm Chart](apps/index.md) |
 
 ---
 
@@ -38,12 +36,11 @@ Every packet in your local lab and on GCP GKE traverses this exact dependency st
 
 ## 3. Why This Lab Order Works (And Tweaks Made to Your Original Plan)
 
-To make the concepts stick permanently and transfer directly to GCP GKE, we refined the flow with **four key improvements**:
+To make the concepts stick permanently and transfer directly to GCP GKE, this track uses **three key principles**:
 
-1. **Docker Underlay First (Lab 01 before Minikube):** Instead of treating Docker as a black box, you first build two isolated Docker bridge networks (`acme-main` and `acme-ops`), connect them with a dual-homed `vpc-router` container, and write raw `ip route` + stateful `iptables` rules. Once you see `conntrack` drop an asymmetric packet in Docker, GCP VPC Routes and Firewall rules become trivial.
-2. **Local Registry Mirror as "Door 1" (Lab 03 & Lab 04):** Your original plan noted that Door 1 (Private Google Access) had no local equivalent. We added a **local Docker Registry container (`10.10.0.200:5000`)** on `acme-main` + a `/32` route so that when you delete the default internet route in Lab 04, your nodes can still pull images privately—mirroring **GCP Artifact Registry over Private Google Access**.
-3. **Cilium CNI with Hubble Observability (Lab 02 & Lab 05):** Minikube's built-in `--cni=cilium` uses cluster-pool IPAM by default and skips Hubble. We install Cilium via **Helm with `ipam.mode=kubernetes` and Hubble enabled**, giving you 1:1 parity with **GKE Dataplane V2** and real-time `hubble observe --verdict DROPPED` packet inspection.
-4. **Every Lab Follows the 4-Step Architect's Loop:**
+1. **Upstream Multi-Node KinD Cluster (Lab 02):** KinD runs upstream CNCF-conformant Kubernetes in Docker with zero proprietary CLI crutches (`kubectl` and `helm` from day one) and a true 3-node topology (1 control-plane + 2 workers) for PDBs, DaemonSets, and node-level drills.
+2. **Cilium CNI with Hubble Observability (Lab 02 & Lab 05):** We boot KinD with `disableDefaultCNI: true` and install Cilium via **Helm with `ipam.mode=kubernetes` and Hubble enabled**, giving you 1:1 parity with **GKE Dataplane V2** and real-time `hubble observe --verdict DROPPED` packet inspection.
+3. **Every Lab Follows the 4-Step Architect's Loop:**
    - **Architecture Decision (Why):** Trade-offs and when to choose Option A vs Option B.
    - **Visual Blueprint:** Mermaid topology or sequence diagram of the exact packet/control flow.
    - **Hands-On Build & Verify:** Copy-pasteable commands with expected outputs.
@@ -57,16 +54,14 @@ Run this once to install all CLI tools and initialize your local workspace:
 
 ```bash
 # 1. Install CLI toolchain (macOS Homebrew)
-brew install minikube kubectl helm cilium-cli hubble istioctl fluxcd/tap/flux jq
+brew install kind cloud-provider-kind kubectl helm cilium-cli hubble jq
 
 # 2. Verify versions & Docker daemon resources (allocate >= 8 GB RAM, 4 CPUs in Docker Desktop)
 docker info --format 'CPUs: {{.NCPU}} | Memory: {{.MemTotal}}'
-minikube version
+kind version
 kubectl version --client
 helm version --short
 cilium version --client
-istioctl version --remote=false
-flux --version
 
 # 3. Create working directory for lab manifests and scripts
 mkdir -p ~/acme-k8s-lab/{scripts,manifests,charts,apps}

@@ -6,13 +6,13 @@
 
 ## 1. Master IPAM Blueprint (Memorize This Table)
 
-Pod and Service CIDRs are **baked in at cluster creation** and painful to change later. Always allocate four distinct address classes before touching Docker, Minikube, or Terraform.
+Pod and Service CIDRs are **baked in at cluster creation** and painful to change later. Always allocate distinct address classes before booting KinD or writing Terraform.
 
 ![Master IPAM blueprint](../diagrams/adr-ipam-blueprint.png)
 
 | Address Space | CIDR | Total IPs | Per-Node / Purpose | Who Allocates It? | Routable Outside Cluster? | GCP Equivalent |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Primary Node Subnet** | `10.10.0.0/24` | 254 | `.10` `.11` `.12` (Minikube Nodes)<br>`.200` (Registry), `.240-.249` (MetalLB), `.250` (Router) | Docker Bridge / GCP Subnet | **Yes** (Advertised over VPN/NCC) | `google_compute_subnetwork.gke_main` |
+| **Primary Node Subnet** | KinD `kind` bridge (`172.18.0.0/16`) / GCP `10.10.0.0/24` | 254 (GCP) | KinD nodes (`acme-control-plane`, `acme-worker`, `acme-worker2`) | Docker Bridge / GCP Subnet | **Yes** (Advertised over VPN/NCC) | `google_compute_subnetwork.gke_main` |
 | **Ops / Bastion Subnet** | `10.10.1.0/28` | 14 | `.2` (Router), `.3` (`probe` container) | Docker Bridge / GCP Subnet | **Yes** | `google_compute_subnetwork.ops` |
 | **Pod CIDR** | `10.20.0.0/20` | 4,096 | `/24` per node locally (16 nodes max)<br>`/25` on GKE (`max_pods_per_node=64` → 32 nodes max) | `kube-controller-manager` (`node.spec.podCIDR`) + Cilium | **No** locally (SNAT'd to Node IP)<br>**VPC-only** on GKE (SNAT'd to On-Prem unless `ip-masq-agent` configured) | `secondary_ip_range` `gke-pods` |
 | **Service CIDR** | `10.30.0.0/24` | 254 | `.1` (`kubernetes.default`), `.10` (`kube-dns`) | `kube-apiserver` | **Never** (Virtual IPs rewritten in kernel by eBPF/iptables) | `secondary_ip_range` `gke-svcs` |
@@ -52,7 +52,7 @@ All `acme-*` subnets live inside `10.8.0.0/13` — one route per node sends ever
 | **East-West Latency** | Sub-millisecond (Same VPC, Cilium eBPF direct routing) | Requires VPC Peering / NCC / Private Service Connect + cross-cluster ingress |
 | **Security Boundary** | **Defense-in-Depth:** L4 eBPF (`NetworkPolicy`) + L7 Crypto Identity (`SPIFFE`) + Cloud IAM (`Workload Identity`) | Hard kernel/VPC boundary |
 | **When to Switch to Option B?** | — | When regulatory compliance (PCI-DSS CDE vs non-CDE) mandates **separate VPC firewall tables** or teams require **independent GKE upgrade cadences**. *(Compromise: Per-domain node pools with dedicated pod secondary ranges in 1 cluster).* |
-| **Where is Option B hands-on?** | — | **[Lab 11 · Multi-Region Federation & ClusterMesh](../labs/lab-11-multiregion-federation.md)** builds it end-to-end: `region-up.sh` cluster factory + NCC hub-spoke twin + Cilium ClusterMesh (MCS twin). |
+| **Where is Option B used?** | — | Multi-cluster fleets (e.g., regional GKE clusters connected via Fleet / Multi-Cluster Services). |
 
 ---
 
@@ -89,9 +89,7 @@ All `acme-*` subnets live inside `10.8.0.0/13` — one route per node sends ever
 
 ---
 
-### ADR-05: Ownership Boundary — Terraform vs FluxCD Handshake
-
-![ADR-05 — Terraform ⇄ Flux handshake](../diagrams/adr-terraform-flux-handshake.png)
+### ADR-05: Ownership Boundary — Terraform vs Kubernetes Manifests
 
 * **Rule:** Terraform **never** runs `kubectl apply` or uses the Kubernetes/Helm Terraform providers.
 * **Why?**

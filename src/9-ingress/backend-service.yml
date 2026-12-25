@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: go-backend-service # minikube service go-backend-service. Minikube will automatically figure out the networking tunnel and pop open your browser (or give you a local URL) directly connected to your backend service!
+  name: go-backend-service # Access via kubectl port-forward svc/go-backend-service 8080:8080 (or NodePort on a KinD node)
 spec:
   type: NodePort
   selector:

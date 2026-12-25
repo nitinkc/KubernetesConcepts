@@ -21,7 +21,7 @@ spec:
   storageClassName: manual        # must match the PVC
   capacity: { storage: 1Gi }
   accessModes: [ReadWriteOnce]
-  hostPath: { path: /tmp/data }   # minikube/local only
+  hostPath: { path: /tmp/data }   # KinD/local only
 ```
 Alternative: remove `storageClassName` so the default StorageClass provisions
 dynamically. On cloud, a StorageClass backed by EBS/GCE PD is the real fix.

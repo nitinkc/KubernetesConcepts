@@ -1,0 +1,1 @@
+--8<-- "src/10-hpa-vpa/hpa-vpa.md"
